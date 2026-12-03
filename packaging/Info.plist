@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key><string>oblazes</string>
+    <key>CFBundleName</key><string>oblazes</string>
+    <key>CFBundleIdentifier</key><string>local.oblazes.studio</string>
+    <key>CFBundleExecutable</key><string>oblazes</string>
+    <key>CFBundleIconFile</key><string>oblazes.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.2.0</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSCameraUsageDescription</key><string>Камера нужна, чтобы добавить видео в твой эфир.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Микрофон нужен, чтобы зрители слышали тебя.</string>
+    <key>NSScreenCaptureUsageDescription</key><string>oblazes захватывает выбранный монитор или окно для эфира.</string>
+    <key>NSAudioCaptureUsageDescription</key><string>oblazes захватывает звук компьютера и выбранных приложений для эфира.</string>
+    <key>NSCameraUseContinuityCameraDeviceType</key><true/>
+</dict>
+</plist>
