@@ -19,11 +19,20 @@ use stream::{OutputStatus, Quality, BACKUP, PREVIEW, PRIMARY};
 
 const SERVICE: &str = "local.oblazes.studio";
 const ACCOUNT: &str = "youtube-stream-key";
-const ACCENT: Color32 = Color32::from_rgb(201, 250, 105);
-const DIM: Color32 = Color32::from_rgb(142, 154, 157);
-const SURFACE: Color32 = Color32::from_rgb(24, 30, 32);
-const BACKGROUND: Color32 = Color32::from_rgb(15, 20, 22);
-const WARN: Color32 = Color32::from_rgb(255, 176, 144);
+// Палитра: тёплый графит и костяной текст. Янтарь отмечает выбранное,
+// красный зарезервирован за эфиром, зелёный и красный нужны только метрам.
+const ACCENT: Color32 = Color32::from_rgb(242, 179, 61);
+const LIVE: Color32 = Color32::from_rgb(255, 75, 51);
+const OK: Color32 = Color32::from_rgb(120, 190, 130);
+const TEXT: Color32 = Color32::from_rgb(233, 228, 216);
+const DIM: Color32 = Color32::from_rgb(138, 132, 122);
+const LINE: Color32 = Color32::from_rgb(52, 49, 43);
+const LED_OFF: Color32 = Color32::from_rgb(40, 38, 34);
+const PANEL: Color32 = Color32::from_rgb(27, 26, 23);
+const SURFACE: Color32 = Color32::from_rgb(36, 34, 30);
+const SURFACE_HI: Color32 = Color32::from_rgb(48, 45, 38);
+const BACKGROUND: Color32 = Color32::from_rgb(20, 19, 17);
+const WARN: Color32 = Color32::from_rgb(240, 138, 106);
 const SCENES: [&str; 3] = ["Экран + вебка", "Вебка", "Пауза"];
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -137,9 +146,145 @@ struct Studio {
     allow_close: bool,
 }
 
-fn text_section(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).size(15.0).strong());
+fn caps(text: &str) -> RichText {
+    RichText::new(text.to_uppercase())
+        .monospace()
+        .size(11.0)
+        .color(DIM)
+}
+
+fn text_section(ui: &mut egui::Ui, number: &str, text: &str) {
     ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(number).monospace().size(11.0).color(ACCENT));
+        ui.label(caps(text));
+    });
+    let rect = ui.available_rect_before_wrap();
+    ui.painter().line_segment(
+        [rect.left_top(), rect.right_top()],
+        egui::Stroke::new(1.0, LINE),
+    );
+    ui.add_space(6.0);
+}
+
+fn scene_row(ui: &mut egui::Ui, idx: usize, name: &str, active: bool) -> bool {
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), egui::Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let fill = if active {
+        SURFACE_HI
+    } else if response.hovered() {
+        SURFACE
+    } else {
+        Color32::TRANSPARENT
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, 2, fill);
+    if active {
+        painter.rect_filled(
+            egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())),
+            0,
+            ACCENT,
+        );
+    }
+    painter.text(
+        egui::pos2(rect.left() + 15.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        idx + 1,
+        egui::FontId::monospace(12.0),
+        if active { ACCENT } else { DIM },
+    );
+    painter.text(
+        egui::pos2(rect.left() + 36.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        name,
+        egui::FontId::proportional(14.5),
+        if active { TEXT } else { Color32::from_rgb(190, 184, 172) },
+    );
+    response.clicked()
+}
+
+fn led_meter(ui: &mut egui::Ui, level: f32) {
+    const SEGMENTS: usize = 24;
+    const GAP: f32 = 2.0;
+    let level = level.clamp(0.0, 1.0);
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
+    let width = (rect.width() - GAP * (SEGMENTS - 1) as f32) / SEGMENTS as f32;
+    let painter = ui.painter();
+    for idx in 0..SEGMENTS {
+        let position = (idx + 1) as f32 / SEGMENTS as f32;
+        let color = if position > level + 0.5 / SEGMENTS as f32 {
+            LED_OFF
+        } else if position > 0.9 {
+            LIVE
+        } else if position > 0.72 {
+            ACCENT
+        } else {
+            OK
+        };
+        let x = rect.left() + idx as f32 * (width + GAP);
+        painter.rect_filled(
+            egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(width, rect.height())),
+            0,
+            color,
+        );
+    }
+}
+
+fn apply_theme(ctx: &egui::Context) {
+    use egui::{CornerRadius, FontId, Stroke, TextStyle};
+    let mut style = (*ctx.style()).clone();
+    let visuals = &mut style.visuals;
+    *visuals = egui::Visuals::dark();
+    visuals.panel_fill = BACKGROUND;
+    visuals.window_fill = PANEL;
+    visuals.extreme_bg_color = Color32::from_rgb(12, 11, 10);
+    visuals.faint_bg_color = SURFACE;
+    visuals.window_stroke = Stroke::new(1.0, LINE);
+    visuals.window_corner_radius = CornerRadius::same(4);
+    visuals.menu_corner_radius = CornerRadius::same(3);
+    visuals.hyperlink_color = ACCENT;
+    visuals.selection.bg_fill = Color32::from_rgb(92, 69, 18);
+    visuals.selection.stroke = Stroke::new(1.0, ACCENT);
+    let radius = CornerRadius::same(2);
+    let widgets = &mut visuals.widgets;
+    widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
+    widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+    widgets.noninteractive.corner_radius = radius;
+    for (state, fill, edge) in [
+        (&mut widgets.inactive, SURFACE, LINE),
+        (&mut widgets.hovered, SURFACE_HI, DIM),
+        (&mut widgets.active, SURFACE_HI, ACCENT),
+        (&mut widgets.open, SURFACE_HI, LINE),
+    ] {
+        state.bg_fill = fill;
+        state.weak_bg_fill = fill;
+        state.bg_stroke = Stroke::new(1.0, edge);
+        state.fg_stroke = Stroke::new(1.0, TEXT);
+        state.corner_radius = radius;
+        state.expansion = 0.0;
+    }
+    widgets.inactive.bg_fill = LED_OFF;
+    style.spacing.item_spacing = egui::vec2(8.0, 7.0);
+    style.spacing.button_padding = egui::vec2(12.0, 6.0);
+    style.spacing.interact_size.y = 26.0;
+    style
+        .text_styles
+        .insert(TextStyle::Body, FontId::proportional(14.0));
+    style
+        .text_styles
+        .insert(TextStyle::Button, FontId::proportional(14.0));
+    style
+        .text_styles
+        .insert(TextStyle::Small, FontId::proportional(12.0));
+    style
+        .text_styles
+        .insert(TextStyle::Monospace, FontId::monospace(12.5));
+    style
+        .text_styles
+        .insert(TextStyle::Heading, FontId::proportional(20.0));
+    ctx.set_style(style);
 }
 
 fn picker(ui: &mut egui::Ui, id: &str, value: &mut String, choices: &Options) -> bool {
@@ -178,16 +323,7 @@ impl Studio {
             String::new()
         };
         let (av_tx, av_rx) = mpsc::channel();
-        let mut style = (*ctx.style()).clone();
-        style.visuals = egui::Visuals::dark();
-        style.visuals.panel_fill = BACKGROUND;
-        style.visuals.window_fill = SURFACE;
-        style.visuals.selection.bg_fill = Color32::from_rgb(61, 81, 41);
-        style.visuals.widgets.inactive.bg_fill = SURFACE;
-        style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(43, 54, 52);
-        style.spacing.item_spacing = egui::vec2(8.0, 8.0);
-        style.spacing.button_padding = egui::vec2(10.0, 6.0);
-        ctx.set_style(style);
+        apply_theme(ctx);
         engine.set_scene(0, false);
         Self {
             engine,
@@ -419,35 +555,27 @@ impl Studio {
     }
 
     fn scene_panel(&mut self, ui: &mut egui::Ui) {
-        text_section(ui, "Сцены");
-        for (idx, name) in SCENES.iter().enumerate() {
-            let fill = if idx == self.scene {
-                Color32::from_rgb(51, 69, 42)
-            } else {
-                SURFACE
-            };
-            let label = RichText::new(*name).color(if idx == self.scene {
-                ACCENT
-            } else {
-                Color32::WHITE
-            });
-            if ui
-                .add_sized(
-                    [ui.available_width(), 31.0],
-                    egui::Button::new(label).fill(fill),
-                )
-                .clicked()
-            {
-                self.choose_scene(idx);
+        text_section(ui, "01", "Сцены");
+        let mut chosen = None;
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for (idx, name) in SCENES.iter().enumerate() {
+                if scene_row(ui, idx, name, idx == self.scene) {
+                    chosen = Some(idx);
+                }
             }
+        });
+        if let Some(idx) = chosen {
+            self.choose_scene(idx);
         }
         ui.horizontal(|ui| {
+            ui.label(caps("Переход"));
             ui.selectable_value(&mut self.settings.fade, false, "Смена");
             ui.selectable_value(&mut self.settings.fade, true, "Плавно");
         });
-        ui.separator();
+        ui.add_space(10.0);
 
-        text_section(ui, "Видео");
+        text_section(ui, "02", "Видео");
         if ui
             .checkbox(&mut self.screen, "Демонстрация экрана")
             .changed()
@@ -531,14 +659,11 @@ impl Studio {
 
     fn meter(&mut self, ui: &mut egui::Ui, idx: usize) {
         let level = self.engine.meter(idx);
-        let label = if self.settings.muted[idx] {
-            "Вкл."
-        } else {
-            "Mute"
-        };
+        let muted = self.settings.muted[idx];
+        led_meter(ui, if muted { 0.0 } else { level });
         ui.horizontal(|ui| {
             let response = ui.add_sized(
-                [(ui.available_width() - 56.0).max(60.0), 20.0],
+                [(ui.available_width() - 62.0).max(60.0), 20.0],
                 egui::Slider::new(&mut self.settings.volume[idx], 0.0..=1.0).show_value(false),
             );
             if response.changed() {
@@ -549,22 +674,28 @@ impl Studio {
                 "Громкость {}%",
                 (self.settings.volume[idx] * 100.0).round()
             ));
-            if ui.small_button(label).clicked() {
+            let (fill, ink) = if muted {
+                (LIVE, Color32::WHITE)
+            } else {
+                (SURFACE, DIM)
+            };
+            let button = egui::Button::new(RichText::new("MUTE").monospace().size(11.0).color(ink))
+                .fill(fill);
+            if ui
+                .add_sized([54.0, 22.0], button)
+                .on_hover_text(if muted { "Включить звук" } else { "Заглушить" })
+                .clicked()
+            {
                 self.settings.muted[idx] = !self.settings.muted[idx];
                 self.engine
                     .mix(idx, self.settings.volume[idx], self.settings.muted[idx]);
             }
         });
-        ui.add(
-            egui::ProgressBar::new(if self.settings.muted[idx] { 0.0 } else { level })
-                .desired_height(4.0)
-                .fill(ACCENT),
-        );
-        ui.add_space(4.0);
+        ui.add_space(6.0);
     }
 
     fn audio_panel(&mut self, ui: &mut egui::Ui) {
-        text_section(ui, "Микшер");
+        text_section(ui, "03", "Микшер");
         let mut mic = self.microphone;
         if ui.checkbox(&mut mic, "Микрофон").changed() {
             if mic {
@@ -580,7 +711,7 @@ impl Studio {
             }
             self.meter(ui, 0);
         }
-        ui.label("Звук компьютера");
+        ui.label(caps("Звук компьютера"));
         let modes = ["Выключен", "Весь звук Mac", "Приложения"];
         egui::ComboBox::from_id_salt("audio_mode")
             .selected_text(modes[self.audio_mode])
@@ -633,8 +764,12 @@ impl Studio {
         }
     }
 
+    fn timecode(&self) -> String {
+        let secs = self.started.map_or(0, |at| at.elapsed().as_secs());
+        format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
+    }
+
     fn preview(&mut self, ui: &mut egui::Ui) {
-        text_section(ui, "Предпросмотр");
         if let Ok(mut frame) = self.engine.preview.try_lock() {
             if frame.ready {
                 let image = egui::ColorImage::from_rgba_unmultiplied(PREVIEW, &frame.pixels);
@@ -651,13 +786,14 @@ impl Studio {
             }
         }
 
+        let live = matches!(self.connecting, OutputStatus::Sending { .. });
         let width = ui.available_width();
         let (rect, _) =
             ui.allocate_exact_size(Vec2::new(width, width * 9.0 / 16.0), egui::Sense::hover());
-        ui.painter()
-            .rect_filled(rect, 6, Color32::from_rgb(5, 8, 9));
+        let painter = ui.painter().clone();
+        painter.rect_filled(rect, 2, Color32::from_rgb(10, 9, 8));
         if let Some(texture) = &self.texture {
-            ui.painter().image(
+            painter.image(
                 texture.id(),
                 rect,
                 egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
@@ -683,14 +819,80 @@ impl Studio {
             ""
         };
         if !placeholder.is_empty() {
-            ui.painter().text(
+            painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 placeholder,
-                egui::FontId::proportional(15.0),
+                egui::FontId::proportional(14.0),
                 DIM,
             );
         }
+
+        // Метки видоискателя в углах кадра.
+        let marks = egui::Stroke::new(1.5, Color32::from_white_alpha(90));
+        let frame_inner = rect.shrink(12.0);
+        for (corner, dx, dy) in [
+            (frame_inner.left_top(), 1.0, 1.0),
+            (frame_inner.right_top(), -1.0, 1.0),
+            (frame_inner.left_bottom(), 1.0, -1.0),
+            (frame_inner.right_bottom(), -1.0, -1.0),
+        ] {
+            painter.line_segment([corner, corner + egui::vec2(14.0 * dx, 0.0)], marks);
+            painter.line_segment([corner, corner + egui::vec2(0.0, 14.0 * dy)], marks);
+        }
+
+        // Рамка горит красным, пока идёт эфир.
+        let (edge, thickness) = if live { (LIVE, 3.0) } else { (LINE, 1.0) };
+        let border = rect.shrink(thickness / 2.0);
+        let corners = [
+            border.left_top(),
+            border.right_top(),
+            border.right_bottom(),
+            border.left_bottom(),
+        ];
+        for idx in 0..4 {
+            painter.line_segment(
+                [corners[idx], corners[(idx + 1) % 4]],
+                egui::Stroke::new(thickness, edge),
+            );
+        }
+
+        let chip = |text: String, at: egui::Pos2, size: Vec2, fill: Color32, ink: Color32| {
+            let area = egui::Rect::from_min_size(at, size);
+            painter.rect_filled(area, 2, fill);
+            painter.text(
+                area.center(),
+                egui::Align2::CENTER_CENTER,
+                text,
+                egui::FontId::monospace(11.0),
+                ink,
+            );
+        };
+        chip(
+            format!("PGM {}", self.scene + 1),
+            egui::pos2(rect.left() + 24.0, rect.top() + 24.0),
+            Vec2::new(58.0, 20.0),
+            Color32::from_black_alpha(170),
+            TEXT,
+        );
+        if live {
+            chip(
+                format!("● LIVE {}", self.timecode()),
+                egui::pos2(rect.right() - 24.0 - 132.0, rect.top() + 24.0),
+                Vec2::new(132.0, 20.0),
+                LIVE,
+                Color32::WHITE,
+            );
+        } else {
+            chip(
+                "OFF AIR".into(),
+                egui::pos2(rect.right() - 24.0 - 68.0, rect.top() + 24.0),
+                Vec2::new(68.0, 20.0),
+                Color32::from_black_alpha(170),
+                DIM,
+            );
+        }
+
         ui.horizontal(|ui| {
             ui.label(RichText::new(SCENES[self.scene]).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -704,102 +906,120 @@ impl Studio {
     }
 
     fn destination(&mut self, ui: &mut egui::Ui) {
-        ui.separator();
-        text_section(ui, "YouTube");
-        let busy = self.connecting.busy();
-        ui.add_enabled_ui(!busy, |ui| {
-            ui.label("Ключ трансляции");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.key)
-                    .password(true)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("Вставь ключ из YouTube Studio"),
-            );
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .checkbox(&mut self.settings.remember, "Хранить в Связке ключей")
-                    .changed()
-                    && !self.settings.remember
-                {
-                    if let Err(err) = delete_generic_password(SERVICE, ACCOUNT) {
-                        if err.code() != -25300 {
-                            self.error("Не удалось удалить сохранённый ключ.");
+        ui.add_space(14.0);
+        egui::Frame::default()
+            .fill(PANEL)
+            .stroke(egui::Stroke::new(1.0, LINE))
+            .corner_radius(3)
+            .inner_margin(egui::Margin::same(16))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                text_section(ui, "04", "YouTube");
+                let busy = self.connecting.busy();
+                ui.add_enabled_ui(!busy, |ui| {
+                    ui.label(caps("Ключ трансляции"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.key)
+                            .password(true)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("Вставь ключ из YouTube Studio"),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .checkbox(&mut self.settings.remember, "Хранить в Связке ключей")
+                            .changed()
+                            && !self.settings.remember
+                        {
+                            if let Err(err) = delete_generic_password(SERVICE, ACCOUNT) {
+                                if err.code() != -25300 {
+                                    self.error("Не удалось удалить сохранённый ключ.");
+                                }
+                            }
+                        }
+                        ui.checkbox(&mut self.settings.backup, "Резервный сервер");
+                        egui::ComboBox::from_id_salt("quality")
+                            .selected_text(self.settings.quality.label())
+                            .show_ui(ui, |ui| {
+                                for quality in Quality::ALL {
+                                    ui.selectable_value(
+                                        &mut self.settings.quality,
+                                        quality,
+                                        quality.label(),
+                                    );
+                                }
+                            });
+                    });
+                });
+                ui.hyperlink_to("Открыть YouTube Studio", "https://studio.youtube.com");
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if busy {
+                        let stop = ui
+                            .add_enabled_ui(self.connecting != OutputStatus::Stopping, |ui| {
+                                ui.add_sized(
+                                    [150.0, 42.0],
+                                    egui::Button::new(
+                                        RichText::new("СТОП")
+                                            .monospace()
+                                            .size(15.0)
+                                            .strong()
+                                            .color(LIVE),
+                                    )
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(egui::Stroke::new(1.5, LIVE)),
+                                )
+                                .clicked()
+                            })
+                            .inner;
+                        if stop {
+                            self.engine.stop();
+                        }
+                    } else if ui
+                        .add_sized(
+                            [150.0, 42.0],
+                            egui::Button::new(
+                                RichText::new("В ЭФИР")
+                                    .monospace()
+                                    .size(15.0)
+                                    .strong()
+                                    .color(Color32::WHITE),
+                            )
+                            .fill(LIVE),
+                        )
+                        .clicked()
+                    {
+                        self.start();
+                    }
+                });
+                let (status, dot, ink): (String, Color32, Color32) = match self.connecting {
+                    OutputStatus::Connecting => ("Подключение…".into(), ACCENT, TEXT),
+                    OutputStatus::Sending { dropped } => (
+                        format!("Отправка · {} · потеряно {dropped} кадров", self.timecode()),
+                        LIVE,
+                        TEXT,
+                    ),
+                    OutputStatus::Reconnecting => ("Переподключение…".into(), WARN, TEXT),
+                    OutputStatus::Stopping => ("Остановка…".into(), DIM, DIM),
+                    _ => ("Готов к подключению".into(), DIM, DIM),
+                };
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    ui.label(RichText::new("●").color(dot));
+                    ui.label(RichText::new(status).color(ink));
+                });
+                if !self.message.is_empty() {
+                    ui.label(RichText::new(&self.message).color(WARN));
+                    if let Some(pane) = self.permission_link {
+                        if ui.button("Открыть настройки macOS").clicked() {
+                            let _ = std::process::Command::new("/usr/bin/open")
+                                .arg(format!(
+                                    "x-apple.systempreferences:com.apple.preference.security?{pane}"
+                                ))
+                                .spawn();
                         }
                     }
                 }
-                ui.checkbox(&mut self.settings.backup, "Резервный сервер");
-                egui::ComboBox::from_id_salt("quality")
-                    .selected_text(self.settings.quality.label())
-                    .show_ui(ui, |ui| {
-                        for quality in Quality::ALL {
-                            ui.selectable_value(
-                                &mut self.settings.quality,
-                                quality,
-                                quality.label(),
-                            );
-                        }
-                    });
             });
-        });
-        ui.hyperlink_to("Открыть YouTube Studio", "https://studio.youtube.com");
-        ui.horizontal_wrapped(|ui| {
-            if busy {
-                if ui
-                    .add_enabled(
-                        self.connecting != OutputStatus::Stopping,
-                        egui::Button::new("Остановить"),
-                    )
-                    .clicked()
-                {
-                    self.engine.stop();
-                }
-            } else if ui
-                .add(
-                    egui::Button::new(RichText::new("Начать стрим").strong().color(BACKGROUND))
-                        .fill(ACCENT),
-                )
-                .clicked()
-            {
-                self.start();
-            }
-            let status = match self.connecting {
-                OutputStatus::Connecting => "Подключение…".into(),
-                OutputStatus::Sending { dropped } => {
-                    let secs = self
-                        .started
-                        .get_or_insert_with(Instant::now)
-                        .elapsed()
-                        .as_secs();
-                    format!(
-                        "Отправка · {:02}:{:02} · потеряно {dropped} кадров",
-                        secs / 60,
-                        secs % 60
-                    )
-                }
-                OutputStatus::Reconnecting => "Переподключение…".into(),
-                OutputStatus::Stopping => "Остановка…".into(),
-                _ => "Готов к подключению".into(),
-            };
-            ui.label(RichText::new(status).color(
-                if matches!(self.connecting, OutputStatus::Sending { .. }) {
-                    ACCENT
-                } else {
-                    DIM
-                },
-            ));
-        });
-        if !self.message.is_empty() {
-            ui.label(RichText::new(&self.message).color(WARN));
-            if let Some(pane) = self.permission_link {
-                if ui.button("Открыть настройки macOS").clicked() {
-                    let _ = std::process::Command::new("/usr/bin/open")
-                        .arg(format!(
-                            "x-apple.systempreferences:com.apple.preference.security?{pane}"
-                        ))
-                        .spawn();
-                }
-            }
-        }
     }
 }
 
@@ -817,6 +1037,19 @@ impl eframe::App for Studio {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         self.connecting = status;
+        if matches!(status, OutputStatus::Sending { .. }) {
+            self.started.get_or_insert_with(Instant::now);
+        }
+        if !ctx.wants_keyboard_input() {
+            for (idx, key) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3]
+                .into_iter()
+                .enumerate()
+            {
+                if ctx.input(|i| i.key_pressed(key)) {
+                    self.choose_scene(idx);
+                }
+            }
+        }
         if ctx.input(|i| i.viewport().close_requested()) && status.busy() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.close_prompt = !self.allow_close;
@@ -825,24 +1058,41 @@ impl eframe::App for Studio {
         egui::TopBottomPanel::top("header")
             .frame(
                 egui::Frame::default()
-                    .fill(SURFACE)
-                    .inner_margin(egui::Margin::symmetric(20, 12)),
+                    .fill(PANEL)
+                    .inner_margin(egui::Margin::symmetric(20, 10)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("oblazes").color(ACCENT).size(25.0).strong());
+                    let (mark, _) =
+                        ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                    ui.painter().rect_filled(mark, 0, ACCENT);
+                    ui.label(RichText::new("oblazes").size(21.0).strong().color(TEXT));
+                    ui.label(
+                        RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+                            .monospace()
+                            .size(11.0)
+                            .color(DIM),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(
-                                if matches!(self.connecting, OutputStatus::Sending { .. }) {
-                                    "● ПОТОК ИДЁТ"
-                                } else {
-                                    "YOUTUBE LIVE"
-                                },
-                            )
-                            .color(DIM)
-                            .monospace(),
-                        );
+                        let (text, ink, fill, edge) =
+                            if matches!(self.connecting, OutputStatus::Sending { .. }) {
+                                (
+                                    format!("● В ЭФИРЕ {}", self.timecode()),
+                                    Color32::WHITE,
+                                    LIVE,
+                                    LIVE,
+                                )
+                            } else {
+                                ("OFF AIR".to_string(), DIM, Color32::TRANSPARENT, LINE)
+                            };
+                        egui::Frame::default()
+                            .fill(fill)
+                            .stroke(egui::Stroke::new(1.0, edge))
+                            .corner_radius(2)
+                            .inner_margin(egui::Margin::symmetric(10, 4))
+                            .show(ui, |ui| {
+                                ui.label(RichText::new(text).monospace().size(12.0).color(ink));
+                            });
                     });
                 });
             });
@@ -852,13 +1102,13 @@ impl eframe::App for Studio {
             .resizable(false)
             .frame(
                 egui::Frame::default()
-                    .fill(BACKGROUND)
+                    .fill(PANEL)
                     .inner_margin(egui::Margin::same(16)),
             )
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     self.scene_panel(ui);
-                    ui.separator();
+                    ui.add_space(10.0);
                     self.audio_panel(ui);
                 });
             });
@@ -1013,9 +1263,9 @@ fn app_icon() -> egui::IconData {
                 || (dy == 15 && (12..=19).contains(&dx))
                 || ((28..=42).contains(&x) && (y - 32).abs() <= (42 - x) / 2)
             {
-                [201, 250, 105, 255]
+                [242, 179, 61, 255]
             } else {
-                [19, 26, 28, 255]
+                [20, 19, 17, 255]
             };
             rgba.extend(px);
         }
