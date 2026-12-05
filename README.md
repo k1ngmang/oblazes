@@ -1,5 +1,7 @@
 # oblazes
 
+[![AI Slop Inside](https://sladge.net/badge.svg)](https://sladge.net)
+
 Нативное приложение для стримов на YouTube. Интерфейс написан на Rust
 с egui, захват и обработка используют libobs, Metal и VideoToolbox.
 Проверено на Apple Silicon с OBS Studio 32.1.0 в `/Applications/OBS.app`.
